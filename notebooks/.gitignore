@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Generated database
+*.db
+
+# Python environment
+venv/
+.env
+
+# OS files
+.DS_Store
+Thumbs.db

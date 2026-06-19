@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="C:/Users/lenovo/Desktop/project1-olist/olist.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="2469"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="orders" custom_title="0" dock_id="1" table="4,6:mainorders"/><dock_state state="000000ff00000000fd0000000100000002000005bb000003bcfc0100000001fb000000160064006f0063006b00420072006f00770073006500310100000000000005bb0000015d00ffffff000005bb0000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="category_translation" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="300"/><column index="2" value="300"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="order_payments" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="257"/><column index="2" value="121"/><column index="3" value="93"/><column index="4" value="132"/><column index="5" value="94"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="orders" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="257"/><column index="2" value="257"/><column index="3" value="93"/><column index="4" value="162"/><column index="5" value="156"/><column index="6" value="172"/><column index="7" value="187"/><column index="8" value="183"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="SQL 1">SELECT
+    o.order_id,
+    o.order_status,
+    o.order_purchase_timestamp,
+    oi.product_id,
+    oi.price,
+    oi.freight_value
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+LIMIT 10;
+</sql><sql name="SQL 2">SELECT
+    ROUND(SUM(price + freight_value), 2) AS total_revenue
+FROM order_items;</sql><sql name="SQL 3">SELECT
+    c.customer_state,
+    ROUND(SUM(oi.price + oi.freight_value), 2) AS revenue
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN customers c ON o.customer_id = c.customer_id
+GROUP BY c.customer_state
+ORDER BY revenue DESC
+LIMIT 10;</sql><sql name="SQL 4">SELECT
+    c.customer_unique_id,
+    SUM(oi.price + oi.freight_value) AS total_spent,
+    RANK() OVER (ORDER BY SUM(oi.price + oi.freight_value) DESC) AS revenue_rank
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN customers c ON o.customer_id = c.customer_id
+GROUP BY c.customer_unique_id
+ORDER BY revenue_rank
+LIMIT 10;</sql><sql name="SQL 5">SELECT
+    c.customer_unique_id,
+    SUM(oi.price + oi.freight_value) AS total_spent,
+    RANK()       OVER (ORDER BY SUM(oi.price + oi.freight_value) DESC) AS rank_version,
+    ROW_NUMBER() OVER (ORDER BY SUM(oi.price + oi.freight_value) DESC) AS row_num_version
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN customers c ON o.customer_id = c.customer_id
+GROUP BY c.customer_unique_id
+ORDER BY rank_version
+LIMIT 15;</sql><sql name="SQL 6">WITH state_category_revenue AS (
+    SELECT
+        c.customer_state,
+        p.product_category_name,
+        SUM(oi.price + oi.freight_value) AS revenue,
+        ROW_NUMBER() OVER (
+            PARTITION BY c.customer_state
+            ORDER BY SUM(oi.price + oi.freight_value) DESC
+        ) AS rn
+    FROM orders o
+    JOIN order_items oi ON o.order_id = oi.order_id
+    JOIN customers c ON o.customer_id = c.customer_id
+    JOIN products p ON oi.product_id = p.product_id
+    GROUP BY c.customer_state, p.product_category_name
+)
+SELECT customer_state, product_category_name, ROUND(revenue,2) AS revenue
+FROM state_category_revenue
+WHERE rn = 1
+ORDER BY revenue DESC;</sql><sql name="SQL 7">WITH customer_orders AS (
+    SELECT
+        c.customer_unique_id,
+        o.order_id,
+        o.order_purchase_timestamp
+    FROM orders o
+    JOIN customers c ON o.customer_id = c.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+),
+first_purchase AS (
+    SELECT
+        customer_unique_id,
+        MIN(order_purchase_timestamp) AS first_purchase_date
+    FROM customer_orders
+    GROUP BY customer_unique_id
+)
+SELECT * FROM first_purchase
+LIMIT 10;</sql><sql name="SQL 8">WITH customer_orders AS (
+    SELECT
+        c.customer_unique_id,
+        o.order_id
+    FROM orders o
+    JOIN customers c ON o.customer_id = c.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+),
+order_counts AS (
+    SELECT
+        customer_unique_id,
+        COUNT(DISTINCT order_id) AS num_orders
+    FROM customer_orders
+    GROUP BY customer_unique_id
+)
+SELECT
+    COUNT(*) AS total_customers,
+    SUM(CASE WHEN num_orders &gt; 1 THEN 1 ELSE 0 END) AS repeat_customers,
+    ROUND(
+        100.0 * SUM(CASE WHEN num_orders &gt; 1 THEN 1 ELSE 0 END) / COUNT(*), 2
+    ) AS repeat_purchase_rate_pct
+FROM order_counts;</sql><sql name="SQL 9">WITH customer_orders AS (
+    SELECT
+        c.customer_unique_id,
+        o.order_purchase_timestamp
+    FROM orders o
+    JOIN customers c ON o.customer_id = c.customer_id
+    WHERE o.order_status NOT IN ('canceled', 'unavailable')
+),
+first_purchase AS (
+    SELECT
+        customer_unique_id,
+        MIN(order_purchase_timestamp) AS first_purchase_date
+    FROM customer_orders
+    GROUP BY customer_unique_id
+)
+SELECT
+    strftime('%Y-%m', first_purchase_date) AS cohort_month,
+    COUNT(*) AS new_customers
+FROM first_purchase
+GROUP BY cohort_month
+ORDER BY cohort_month;</sql><current_tab id="8"/></tab_sql></sqlb_project>
